@@ -7,8 +7,8 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS places (
   id VARCHAR(20) PRIMARY KEY, name VARCHAR(240) NOT NULL,
   category VARCHAR(100) NOT NULL, address VARCHAR(500) NOT NULL,
-  latitude DOUBLE NOT NULL, longitude DOUBLE NOT NULL, distance_m DOUBLE NOT NULL,
-  source_url VARCHAR(300) NOT NULL UNIQUE
+  latitude DOUBLE NULL, longitude DOUBLE NULL, distance_m DOUBLE NOT NULL,
+  source_url VARCHAR(300) NULL UNIQUE
 );
 CREATE TABLE IF NOT EXISTS criteria (
   id INT PRIMARY KEY AUTO_INCREMENT, name VARCHAR(100) NOT NULL UNIQUE,
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS scales (
 CREATE TABLE IF NOT EXISTS observations (
   id INT PRIMARY KEY AUTO_INCREMENT, place_id VARCHAR(20) NOT NULL,
   respondent VARCHAR(60) NOT NULL, recorded_by INT NOT NULL,
-  manual_label ENUM('Prioritas','Nonprioritas') NULL,
+  manual_label ENUM('Rendah','Sedang','Tinggi') NULL,
   UNIQUE(place_id,respondent), FOREIGN KEY(place_id) REFERENCES places(id),
   FOREIGN KEY(recorded_by) REFERENCES accounts(id)
 );

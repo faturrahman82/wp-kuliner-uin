@@ -4,13 +4,13 @@ const { rateLimit } = require('express-rate-limit');
 const crypto = require('node:crypto');
 const path = require('node:path');
 const {pool,transaction} = require('./db');
-const {rank,compare,fit,labels} = require('./analysis');
+const {rank,compare,fit,labels,models} = require('./analysis');
 const app = express();
 const pages = ['perhitungan','lokasi','kriteria','observasi','peringkat','evaluasi','prediksi','diagram','masuk'];
 let trained;
 app.set('view engine','ejs');
 app.set('views',path.join(__dirname,'views'));
-app.use(express.static(path.join(__dirname,'public'),{index:false}));
+app.use(express.static(path.join(__dirname,'public'),{index:false,redirect:false}));
 app.use(express.urlencoded({extended:false,limit:'32kb'}));
 app.use(session({secret:crypto.randomBytes(48),resave:false,saveUninitialized:false,
   cookie:{sameSite:'strict',httpOnly:true,maxAge:4*3600000}}));
@@ -46,7 +46,7 @@ app.get('/:page',async(req,res,next)=>{
   const data=await transaction(snapshot);
   const model=trained?.stamp===stamp(data)?trained:null;
   const flash=req.session.flash; delete req.session.flash;
-  res.render('app',{page,user,places,...data,labels,model,flash,csrf:req.session.csrf});
+  res.render('app',{page,user,places,...data,labels,models,model,flash,csrf:req.session.csrf});
 });
 app.post('/masuk',rateLimit({windowMs:60000,limit:15,message:'Terlalu banyak percobaan. Coba lagi dalam satu menit.'}),async(req,res)=>{
   const [[account]]=await pool.execute('SELECT * FROM accounts WHERE username=?',[String(req.body.username)]);
@@ -81,7 +81,7 @@ app.post('/observasi',async(req,res)=>{
   const b=req.body, code=String(b.respondent||'').trim();
   if(!code||code.length>60) fail('Kode responden wajib diisi (maksimal 60 karakter).');
   await transaction(async db=>{
-    const [criteria]=await db.query('SELECT id FROM criteria ORDER BY id FOR SHARE');
+    const [criteria]=await db.query('SELECT id FROM criteria ORDER BY id LOCK IN SHARE MODE');
     const values=scoresFor(b,criteria);
     const [[existing]]=await db.execute('SELECT id,recorded_by FROM observations WHERE place_id=? AND respondent=? FOR UPDATE',[b.place,code]);
     if(existing && existing.recorded_by!==req.session.user.id && req.session.user.role!=='admin') fail('Observasi ini milik penilai lain.',403);
@@ -100,7 +100,7 @@ app.post('/evaluasi',async(req,res)=>{
   let results;
   try{results=compare(data.rows,seed);}catch(e){fail(e.message);}
   const best=results.filter(r=>r.ratio===0.8).sort((a,b)=>b.accuracy-a.accuracy)[0];
-  trained={stamp:stamp(data),results,seed,name:best.name,classifier:fit(best.name,data.rows)};
+  trained={stamp:stamp(data),results,seed,name:best.name,classifier:fit(best.name,data.rows,seed)};
   res.redirect(303,'/evaluasi');
 });
 app.post('/prediksi',async(req,res)=>{
@@ -112,10 +112,20 @@ app.post('/prediksi',async(req,res)=>{
 });
 app.get('/ekspor/wp.csv',async(req,res)=>{
   allow(req,'admin','penilai','pimpinan');
-  const {rows}=await transaction(snapshot);
-  const csv=v=>`"${String(v).replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')}"`;
-  const lines=rows.map((r,i)=>[i+1,r.name,r.respondent,r.s,r.v,r.label].map(csv).join(','));
-  res.attachment('peringkat-wp.csv').send('\uFEFFPeringkat,Lokasi,Responden,S,V,Label\r\n'+lines.join('\r\n'));
+  const {rows,criteria}=await transaction(snapshot);
+  const csv=v=>`"${String(v??'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')}"`;
+  const head=['Peringkat','ID lokasi','Lokasi','Responden',...criteria.map(c=>c.name),'S','V','Label WP','Keputusan manual'];
+  const lines=rows.map((r,i)=>[i+1,r.place_id,r.name,r.respondent,...r.x,r.s,r.v,r.label,r.manual_label].map(csv).join(','));
+  res.attachment('laporan-peringkat-wp.csv').send('\uFEFF'+head.map(csv).join(',')+'\r\n'+lines.join('\r\n'));
+});
+app.get('/ekspor/evaluasi.csv',async(req,res)=>{
+  allow(req,'admin','penilai','pimpinan');
+  const data=await transaction(snapshot);
+  if(trained?.stamp!==stamp(data)) fail('Model belum tersedia untuk data saat ini.');
+  const head=['Model','Split','Latih','Uji','Akurasi','F1 makro',...labels.flatMap(l=>[`Precision ${l}`,`Recall ${l}`,`F1 ${l}`]),'Matriks (baris aktual, kolom prediksi)'];
+  const lines=trained.results.map(r=>[r.name,r.ratio===0.7?'70:30':'80:20',r.train,r.test,r.accuracy.toFixed(4),r.macroF1.toFixed(4),
+    ...r.classes.flatMap(c=>[c.precision.toFixed(4),c.recall.toFixed(4),c.f1.toFixed(4)]),JSON.stringify(r.matrix)].map(v=>`"${v}"`).join(','));
+  res.attachment('evaluasi-model.csv').send('\uFEFF'+head.map(v=>`"${v}"`).join(',')+'\r\n'+lines.join('\r\n'));
 });
 app.use((error,req,res,next)=>{
   const known={ER_DUP_ENTRY:'Nama atau kode sudah digunakan.',ER_ROW_IS_REFERENCED_2:'Kriteria telah digunakan dan tidak dapat dihapus.',ER_NO_REFERENCED_ROW_2:'Lokasi atau kriteria sudah berubah.'};

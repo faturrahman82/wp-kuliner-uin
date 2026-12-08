@@ -1,0 +1,3 @@
+record_id,nama_lokasi,kategori,alamat,latitude,longitude,jarak_dari_titik_referensi_meter,source_url,catatan
+N01,Kantin Ma'had Putri (narasumber Bu Anik),Kantin kampus,"Ma'had Putri, Kampus I UIN Malang",,,250,https://bisnis.uin-malang.ac.id/aset/kantin-mahad-putri,"Koordinat belum diukur; jarak 250 m adalah estimasi."
+N02,Pujasera belakang UINMA (narasumber Es Blepotan),Pusat jajanan,Belakang Kampus I UIN Malang,,,450,,"Koordinat belum diukur; jarak 450 m adalah estimasi."

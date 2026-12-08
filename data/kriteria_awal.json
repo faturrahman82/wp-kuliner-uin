@@ -1,0 +1,14 @@
+[
+  {"kode":"C1","name":"Keramaian (orang lewat per 15 menit)","kind":"benefit","weight":5,
+   "scales":["Kurang dari 10 orang","10–24 orang","25–49 orang","50–99 orang","100 orang atau lebih"]},
+  {"kode":"C2","name":"Keterjangkauan harga (porsi termurah)","kind":"benefit","weight":5,
+   "scales":["Lebih dari Rp40.000","Rp25.001–Rp40.000","Rp15.001–Rp25.000","Rp10.001–Rp15.000","Rp10.000 atau kurang"]},
+  {"kode":"C3","name":"Jarak ke kampus (Rektorat)","kind":"cost","weight":4,
+   "scales":["Kurang dari 300 m","300–699 m","700–1.099 m","1.100–1.499 m","1.500 m atau lebih"]},
+  {"kode":"C4","name":"Kesiapan tempat atau stan","kind":"benefit","weight":4,
+   "scales":["Harus membangun dari nol","Lahan atau teras perlu renovasi","Ruko atau unit kosong, peralatan diisi sendiri","Stan siap, fasilitas sebagian atau bersama","Stan siap lengkap: listrik, air, wastafel, meja"]},
+  {"kode":"C5","name":"Biaya sewa per tahun","kind":"cost","weight":3,
+   "scales":["Kurang dari Rp3 juta","Rp3–9,99 juta","Rp10–24,99 juta","Rp25–74,99 juta","Rp75 juta atau lebih"]},
+  {"kode":"C6","name":"Jumlah pesaing radius 300 m","kind":"cost","weight":3,
+   "scales":["0–1 usaha","2–3 usaha","4–5 usaha","6–7 usaha","8 usaha atau lebih"]}
+]
