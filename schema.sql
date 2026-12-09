@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS scales (
 );
 CREATE TABLE IF NOT EXISTS observations (
   id INT PRIMARY KEY AUTO_INCREMENT, place_id VARCHAR(20) NOT NULL,
-  respondent VARCHAR(60) NOT NULL, recorded_by INT NOT NULL,
+  respondent VARCHAR(60) NOT NULL, recorded_by INT NULL,
   manual_label ENUM('Rendah','Sedang','Tinggi') NULL,
   UNIQUE(place_id,respondent), FOREIGN KEY(place_id) REFERENCES places(id),
   FOREIGN KEY(recorded_by) REFERENCES accounts(id)

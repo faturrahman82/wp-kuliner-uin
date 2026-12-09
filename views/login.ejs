@@ -1,5 +1,0 @@
-<section class="card login" aria-labelledby="judul-masuk"><h2 id="judul-masuk">Masuk</h2>
-<p class="hint">Pilih peran untuk langsung masuk.</p>
-<div class="roles"><% for(const a of demo){ %><form method="post" action="/masuk"><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="username" value="<%= a.username %>"><input type="hidden" name="password" value="<%= a.password %>"><button class="role"><b>Masuk sebagai <%= a.label %></b><span><%= a.desc %></span></button></form><% } %></div>
-<details><summary>Masuk dengan akun lain</summary><form class="form" method="post" action="/masuk"><input type="hidden" name="csrf" value="<%= csrf %>"><label>Nama pengguna<input name="username" autocomplete="username" required></label><label>Kata sandi<input type="password" name="password" autocomplete="current-password" required></label><button>Masuk</button></form></details>
-<p class="hint">Akun bawaan: <% for(const [i,a] of demo.entries()){ %><%= i?', ':'' %><code><%= a.username %></code> / <code><%= a.password %></code><% } %></p></section>

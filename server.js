@@ -5,11 +5,9 @@ const crypto = require('node:crypto');
 const path = require('node:path');
 const {pool,transaction} = require('./db');
 const {rank,compare,fit,labels,models} = require('./analysis');
-const demo = require('./akun-bawaan.json');
 const app = express();
 // Urutan menu mengikuti alur kerja: kriteria → penilaian → hasil WP → model → prediksi.
-const pages = ['beranda','kriteria','penilaian','hasil','model','prediksi','lokasi','diagram','masuk'];
-const needLogin = ['kriteria','penilaian','hasil','model'];
+const pages = ['beranda','kriteria','penilaian','hasil','model','prediksi','lokasi','diagram'];
 const oldPages = {perhitungan:'hasil',peringkat:'hasil',observasi:'penilaian',evaluasi:'model'};
 let trained;
 app.set('view engine','ejs');
@@ -23,6 +21,12 @@ app.use((req,res,next)=>{
   req.session.csrf ||= crypto.randomUUID();
   if(req.method==='POST' && req.body.csrf!==req.session.csrf) return res.status(403).send('Form kedaluwarsa. Muat ulang halaman.');
   next();
+});
+// Semua halaman wajib login, kecuali halaman masuk itu sendiri.
+app.use((req,res,next)=>{
+  if(req.session.user || req.path==='/masuk' || req.path==='/daftar') return next();
+  if(req.method==='GET' && req.path!=='/') req.session.flash='Silakan masuk dulu.';
+  res.redirect(303,'/masuk');
 });
 function fail(message,status=400){throw Object.assign(Error(message),{status});}
 function allow(req,...roles){if(!roles.includes(req.session.user?.role)) fail('Masuk dengan peran yang sesuai.',403);}
@@ -45,7 +49,7 @@ async function show(req,res,page,extra={}){
   const model=trained?.stamp===stamp(data)?trained:null;
   const flash=req.session.flash; delete req.session.flash;
   const result=req.session.result; delete req.session.result;
-  res.render('app',{page,user:req.session.user,places,...data,labels,models,model,flash,result,csrf:req.session.csrf,demo,...extra});
+  res.render('app',{page,user:req.session.user,places,...data,labels,models,model,flash,result,csrf:req.session.csrf,...extra});
 }
 app.get('/',(req,res)=>show(req,res,'beranda'));
 app.get('/:page',async(req,res,next)=>{
@@ -53,20 +57,54 @@ app.get('/:page',async(req,res,next)=>{
   if(oldPages[page]) return res.redirect(308,'/'+oldPages[page]);
   if(!pages.includes(page)) return next();
   if(page==='beranda') return res.redirect('/');
-  if(page==='masuk'&&req.session.user) return res.redirect('/');
-  if(needLogin.includes(page)&&!req.session.user){req.session.flash='Silakan masuk dulu untuk membuka halaman itu.';return res.redirect('/masuk');}
   await show(req,res,page);
 });
-app.post('/masuk',rateLimit({windowMs:60000,limit:15,message:'Terlalu banyak percobaan. Coba lagi dalam satu menit.'}),async(req,res)=>{
-  const [[account]]=await pool.execute('SELECT * FROM accounts WHERE username=?',[String(req.body.username)]);
-  const [salt,hash]=(account?.password_hash||`invalid:${'00'.repeat(64)}`).split(':');
-  if(!crypto.timingSafeEqual(crypto.scryptSync(String(req.body.password),salt,64),Buffer.from(hash,'hex'))||!account) fail('Nama pengguna atau kata sandi salah.',401);
+// Halaman masuk dan daftar memakai tampilan sendiri (auth.ejs), terpisah dari menu aplikasi.
+async function authPage(req,res,mode,extra={}){
+  if(req.session.user) return res.redirect(303,'/');
+  const [[{n}]]=await pool.query('SELECT COUNT(*) AS n FROM accounts');
+  const flash=req.session.flash; delete req.session.flash;
+  res.status(extra.error?400:200).render('auth',{mode,firstAccount:!n,flash,error:null,username:'',csrf:req.session.csrf,...extra});
+}
+async function signIn(req,res,account,message){
   await new Promise((ok,no)=>req.session.regenerate(e=>e?no(e):ok()));
   req.session.user={id:account.id,name:account.username,role:account.role};
-  req.session.flash=`Selamat datang, ${account.username}. Ikuti langkah 1–5 di bawah.`;
+  req.session.flash=message;
   res.redirect(303,'/');
+}
+const hashPassword=password=>{const salt=crypto.randomBytes(16).toString('hex');return `${salt}:${crypto.scryptSync(password,salt,64).toString('hex')}`;};
+const limiter=rateLimit({windowMs:60000,limit:15,handler:(req,res)=>authPage(req,res,req.path.slice(1),{error:'Terlalu banyak percobaan. Coba lagi dalam satu menit.'})});
+app.get('/masuk',(req,res)=>authPage(req,res,'masuk'));
+app.get('/daftar',(req,res)=>authPage(req,res,'daftar'));
+app.post('/masuk',limiter,async(req,res)=>{
+  const username=String(req.body.username||'').trim();
+  const [[account]]=await pool.execute('SELECT * FROM accounts WHERE username=?',[username]);
+  const [salt,hash]=(account?.password_hash||`invalid:${'00'.repeat(64)}`).split(':');
+  const ok=crypto.timingSafeEqual(crypto.scryptSync(String(req.body.password||''),salt,64),Buffer.from(hash,'hex'));
+  if(!ok||!account) return authPage(req,res,'masuk',{error:'Nama pengguna atau kata sandi salah.',username});
+  await signIn(req,res,account,`Selamat datang, ${account.username}. Berikut alur kerja sistem.`);
 });
-app.post('/keluar',(req,res)=>req.session.destroy(()=>res.redirect(303,'/')));
+app.post('/daftar',limiter,async(req,res)=>{
+  const b=req.body, username=String(b.username||'').trim(), password=String(b.password||'');
+  const back=error=>authPage(req,res,'daftar',{error,username});
+  if(!/^[A-Za-z0-9._-]{3,40}$/.test(username)) return back('Nama pengguna 3–40 karakter: huruf, angka, titik, garis bawah atau tanda hubung.');
+  if(password.length<8) return back('Kata sandi minimal 8 karakter.');
+  if(password!==String(b.confirm||'')) return back('Konfirmasi kata sandi tidak sama.');
+  const account=await transaction(async db=>{
+    const [[{n}]]=await db.query('SELECT COUNT(*) AS n FROM accounts FOR UPDATE');
+    // Akun pertama otomatis admin; pendaftar berikutnya memilih penilai atau pimpinan.
+    const role=!n?'admin':(['penilai','pimpinan'].includes(b.role)?b.role:null);
+    if(!role) return null;
+    const [[taken]]=await db.execute('SELECT id FROM accounts WHERE username=?',[username]);
+    if(taken) return {taken:true};
+    const [r]=await db.execute('INSERT INTO accounts(username,password_hash,role) VALUES(?,?,?)',[username,hashPassword(password),role]);
+    return {id:r.insertId,username,role};
+  });
+  if(!account) return back('Pilih peran: penilai atau pimpinan.');
+  if(account.taken) return back('Nama pengguna sudah dipakai. Pilih nama lain.');
+  await signIn(req,res,account,`Akun ${username} berhasil dibuat sebagai ${account.role}. Berikut alur kerja sistem.`);
+});
+app.post('/keluar',(req,res)=>req.session.destroy(()=>res.redirect(303,'/masuk')));
 app.post('/kriteria',async(req,res)=>{
   allow(req,'admin');
   const b=req.body,id=Number(b.id);

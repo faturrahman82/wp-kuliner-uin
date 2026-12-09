@@ -1,0 +1,25 @@
+<% const login = mode === 'masuk'; %>
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><%= login ? 'Masuk' : 'Daftar' %> · SPK Lokasi Kuliner</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+<body class="auth">
+<main class="auth-box">
+  <div class="auth-brand"><span class="logo" aria-hidden="true">SPK</span><div><b>SPK Lokasi Kuliner</b><small>Kampus I UIN Malang</small></div></div>
+  <h1><%= login ? 'Masuk' : 'Buat akun' %></h1>
+  <p class="auth-sub"><%= login ? 'Masukkan nama pengguna dan kata sandi Anda.' : (firstAccount ? 'Belum ada akun di sistem. Akun pertama ini otomatis menjadi Admin.' : 'Isi data berikut untuk membuat akun baru.') %></p>
+  <% if(error){ %><p class="auth-alert error" role="alert"><%= error %></p><% }else if(flash){ %><p class="auth-alert" role="status"><%= flash %></p><% } %>
+  <% if(login && firstAccount){ %><p class="auth-alert" role="status">Belum ada akun terdaftar. <a href="/daftar">Buat akun admin pertama</a>.</p><% } %>
+  <form method="post" action="/<%= mode %>" class="auth-form">
+    <input type="hidden" name="csrf" value="<%= csrf %>">
+    <label>Nama pengguna<input name="username" value="<%= username %>" autocomplete="username" required autofocus <%- login ? '' : 'pattern="[A-Za-z0-9._\\-]{3,40}" title="3–40 karakter: huruf, angka, titik, garis bawah atau tanda hubung"' %>></label>
+    <label>Kata sandi<span class="pw"><input type="password" name="password" autocomplete="<%= login ? 'current-password' : 'new-password' %>" required <%- login ? '' : 'minlength="8"' %>><button type="button" class="toggle-pw" aria-label="Tampilkan kata sandi">Lihat</button></span></label>
+    <% if(!login){ %>
+    <label>Ulangi kata sandi<input type="password" name="confirm" autocomplete="new-password" required minlength="8"></label>
+    <% if(!firstAccount){ %><fieldset class="role-pick"><legend>Peran</legend>
+      <label><input type="radio" name="role" value="penilai" required> <span><b>Penilai</b> — memberi skor setiap lokasi</span></label>
+      <label><input type="radio" name="role" value="pimpinan"> <span><b>Pimpinan</b> — melihat hasil, evaluasi dan laporan</span></label>
+    </fieldset><% } %>
+    <% } %>
+    <button class="full"><%= login ? 'Masuk' : 'Daftar' %></button>
+  </form>
+  <p class="auth-switch"><%- login ? 'Belum punya akun? <a href="/daftar">Daftar</a>' : 'Sudah punya akun? <a href="/masuk">Masuk</a>' %></p>
+</main>
+</body></html>

@@ -32,7 +32,6 @@ details.card[open]>summary{margin-bottom:12px}
 .explain h2{font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--brand);margin-bottom:4px}
 .explain p{margin:0;font-size:15px}
 .split{display:grid;grid-template-columns:1.3fr 1fr;gap:32px;align-items:start}
-.login{max-width:420px}
 .flow{list-style:none;padding:0;margin:0;display:grid;gap:12px}
 .flow li{display:grid;grid-template-columns:auto 1fr auto;gap:16px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
 .flow li .num{width:36px;height:36px;font-size:16px}
@@ -97,10 +96,21 @@ footer{border-top:1px solid var(--line);padding-block:18px;color:var(--sub);font
 .skip{position:absolute;left:-9999px}.skip:focus{left:10px;top:10px;background:#fff;padding:8px;z-index:9}
 code{background:#eef1f5;padding:1px 6px;border-radius:4px}
 @media(max-width:760px){.explain,.split,.grid2,.row,.filters{grid-template-columns:1fr}.flow li{grid-template-columns:auto 1fr}.flow li .btn{grid-column:2}.cols{columns:1}.steps-nav .sep{display:none}.summary .btn{margin-left:0}.listing article{grid-template-columns:1fr auto}.listing .code{display:none}}
-.roles{display:grid;gap:10px;margin-bottom:16px}
-.roles form{margin:0}
-button.role{width:100%;display:grid;justify-items:start;justify-content:stretch;gap:2px;text-align:left;background:#fff;color:var(--ink);border:1px solid var(--line);padding:12px 16px}
-button.role b{color:var(--brand)}
-button.role span{font-weight:400;font-size:14px;color:var(--sub)}
-button.role:hover{background:#e6eef7;border-color:var(--brand)}
-.login details{margin-bottom:8px}.login details summary{cursor:pointer;font-weight:600;color:var(--brand)}.login details .form{margin-top:12px}
+
+body.auth{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(160deg,#e9f0f8,#f6f7f9 60%)}
+.auth-box{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:32px;box-shadow:0 10px 30px rgba(31,38,51,.08);min-height:0}
+.auth-brand{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+.auth-brand .logo{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;background:var(--brand);color:#fff;font-weight:800;font-size:13px;letter-spacing:.04em}
+.auth-brand b{display:block;line-height:1.2}.auth-brand small{font-size:13px}
+.auth-box h1{font-size:26px;margin:0 0 4px}
+.auth-sub{color:var(--sub);margin:0 0 20px;font-size:15px}
+.auth-alert{padding:10px 14px;border-radius:8px;background:#e6eef7;font-size:14px;margin:0 0 16px}
+.auth-alert.error{background:#fdecea;color:var(--red);border:1px solid #f5c2bd}
+.auth-form{display:grid;gap:14px}
+.pw{position:relative;display:block}.pw input{padding-right:70px}
+.toggle-pw{position:absolute;right:4px;top:4px;min-height:36px;padding:4px 10px;background:transparent;color:var(--brand);border:none;font-size:14px}
+.toggle-pw:hover{background:#e6eef7}
+.role-pick label{grid-template-columns:auto 1fr;align-items:start;font-weight:400;gap:10px;cursor:pointer}
+.role-pick input{width:auto;min-height:0;margin-top:5px}
+button.full{width:100%;margin-top:4px}
+.auth-switch{text-align:center;margin:20px 0 0;font-size:15px;color:var(--sub)}

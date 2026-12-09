@@ -8,11 +8,11 @@ Gunakan Node.js 24 dan MySQL 8 yang aktif. Dari direktori ini:
 
 ```powershell
 npm install      # sekali saja: memasang paket
-npm run setup    # sekali saja: membuat database, 72 lokasi, akun bawaan, kriteria dan data awal
+npm run setup    # sekali saja: membuat database, 72 lokasi, kriteria dan data awal
 npm start        # menyalakan web di http://127.0.0.1:3000
 ```
 
-**Login:** di beranda pilih tombol *Masuk sebagai Admin / Penilai / Pimpinan*. Akun bawaan (dari `akun-bawaan.json`): `admin`/`admin123`, `penilai`/`penilai123`, `pimpinan`/`pimpinan123`. Akun ini hanya untuk demo lokal. Akun tambahan tetap bisa dibuat dengan `.\buat-akun.ps1 -Nama <nama> -Peran admin|penilai|pimpinan`.
+**Akun:** tidak ada akun bawaan. Buka web → halaman **Masuk** → klik *Daftar*. Akun pertama yang didaftarkan otomatis menjadi **admin**; pendaftar berikutnya memilih peran **penilai** atau **pimpinan**. Admin tambahan dapat dibuat dengan `.\buat-akun.ps1 -Nama <nama> -Peran admin`.
 
 Jika kebijakan PowerShell melarang skrip lokal, gunakan `powershell -ExecutionPolicy RemoteSigned -File .\buat-akun.ps1 -Nama <nama> -Peran admin`.
 
@@ -20,13 +20,13 @@ Pengaturan koneksi melalui environment `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASS
 
 ## Alur penggunaan
 
-Buka `http://127.0.0.1:3000`. Beranda menampilkan alur langkah 1–5 beserta statusnya, dan setiap halaman langkah punya kotak penjelasan **Apa yang dilakukan · Siapa · Hasilnya** serta tombol ke langkah berikutnya. Langkah 1–4 butuh login (formulir login ada di beranda); langkah 5 terbuka untuk umum.
+Buka `http://127.0.0.1:3000`. Beranda menampilkan alur langkah 1–5 beserta statusnya, dan setiap halaman langkah punya kotak penjelasan **Apa yang dilakukan · Siapa · Hasilnya** serta tombol ke langkah berikutnya. Semua halaman butuh login: web selalu dibuka dari halaman Masuk, lalu diarahkan ke beranda.
 
 1. **Kriteria** (admin) — masukkan 5–6 kriteria, bobot positif, jenis benefit/cost, dan arti skor 1–5 **berdasarkan konfirmasi narasumber**. Untuk cost, 5 berarti beban paling tinggi.
 2. **Penilaian** (admin, penilai) — pilih lokasi lalu pilih skor tiap kriteria. Tidak ada kode responden: satu lokasi = satu penilaian. Memilih lokasi yang sudah dinilai (bertanda ✓) otomatis mengisi skor lamanya, dan menyimpan ulang akan memperbaruinya. Kolom opsional *Keputusan narasumber* diisi hanya jika narasumber memberi labelnya sendiri.
 3. **Hasil WP** — sistem menghitung S = ∏ skor^w (w negatif untuk cost) dan V = S / ΣS, mengurutkan lokasi, lalu memberi label: sepertiga teratas V = Tinggi, tengah = Sedang, terbawah = Rendah (sama dengan PERCENTRANK di Excel kelompok). Laporan dapat diunduh sebagai CSV.
 4. **Model** (admin melatih) — setelah minimal 60 lokasi berlabel, label WP dipakai melatih **pohon keputusan (CART)** dan **backpropagation (BPNN**: 1 lapisan tersembunyi 10 neuron sigmoid, softmax, learning rate 0,1, 1.000 epoch) dengan split 70:30 dan 80:20 berbasis seed. Ringkasan akurasi tampil di atas; confusion matrix, precision, recall dan F1 per kelas ada di bagian *Rincian evaluasi* dan CSV. Model dengan akurasi 80:20 tertinggi (CART jika seri) dilatih ulang dengan seluruh data untuk prediksi. Akurasi mengukur seberapa baik model meniru aturan WP, bukan bukti kelayakan bisnis.
-5. **Prediksi** (tanpa login) — pilih skor tiap kriteria tanpa mengisi bobot; model menampilkan label Tinggi/Sedang/Rendah beserta artinya.
+5. **Prediksi** (semua peran) — pilih skor tiap kriteria tanpa mengisi bobot; model menampilkan label Tinggi/Sedang/Rendah beserta artinya.
 
 Model tersimpan di memori: latih ulang setelah server dinyalakan ulang atau setelah kriteria/penilaian berubah.
 

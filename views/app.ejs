@@ -20,11 +20,11 @@ const steps=[
   {n:4,page:'model',nav:'Model',title:'Latih dan bandingkan model',who:'Admin (hasil dapat dilihat semua pengguna login)',
    what:'Label hasil WP dipakai melatih pohon keputusan dan backpropagation dengan pembagian data 70:30 dan 80:20. Model terbaik dipakai untuk prediksi.',
    out:'Model prediksi beserta confusion matrix, akurasi, precision, recall dan F1.',status:model?`Model aktif: ${modelName[model.name]}`:'Model belum dilatih',done:!!model},
-  {n:5,page:'prediksi',nav:'Prediksi',title:'Prediksi lokasi baru',who:'Siapa saja, tanpa login',
+  {n:5,page:'prediksi',nav:'Prediksi',title:'Prediksi lokasi baru',who:'Semua pengguna yang login',
    what:'Pengguna cukup memilih skor tiap kriteria untuk lokasi yang ingin dicek. Bobot tidak perlu diisi; model langsung memberi label.',
    out:'Label prediksi Tinggi, Sedang atau Rendah.',status:model?'Siap dipakai':'Menunggu model',done:!!model}];
 const step=steps.find(s=>s.page===page);
-const titles={beranda:'SPK Lokasi Usaha Kuliner',masuk:'Masuk',lokasi:'Direktori lokasi',diagram:'Diagram sistem'};
+const titles={beranda:'SPK Lokasi Usaha Kuliner',lokasi:'Direktori lokasi',diagram:'Diagram sistem'};
 const title=step?step.title:titles[page];
 const chip=l=>`<span class="chip ${String(l||'').toLowerCase()}">${l}</span>`;
 const diagrams=[['konteks','Diagram Konteks','Batas sistem dan pertukaran data dengan aktor.'],['dfd','DFD Level 1','Lima proses dari kriteria hingga prediksi.'],['erd','ERD','Enam entitas yang dinormalisasi sampai 3NF.'],['use-case','Use Case','Kegiatan pengguna menurut hak akses.']];
@@ -32,11 +32,11 @@ const diagrams=[['konteks','Diagram Konteks','Batas sistem dan pertukaran data d
 <!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><%= title %> · SPK Lokasi Kuliner</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
 <body><a class="skip" href="#isi">Lewati navigasi</a>
 <header class="top"><a class="brand" href="/">SPK Lokasi Kuliner <small>UIN Malang</small></a>
-<% if(user){ %><form class="who" method="post" action="/keluar"><input type="hidden" name="csrf" value="<%= csrf %>"><span><b><%= user.name %></b> · <%= roleName[user.role] %></span><button class="ghost">Keluar</button></form><% }else{ %><a class="btn small" href="/masuk">Masuk</a><% } %></header>
-<nav class="steps-nav" aria-label="Alur kerja">
+<% if(user){ %><form class="who" method="post" action="/keluar"><input type="hidden" name="csrf" value="<%= csrf %>"><span><b><%= user.name %></b> · <%= roleName[user.role] %></span><button class="ghost">Keluar</button></form><% } %></header>
+<% if(user){ %><nav class="steps-nav" aria-label="Alur kerja">
 <a href="/" <%- page==='beranda'?'aria-current="page"':'' %>>Beranda</a>
 <% for(const s of steps){ %><a href="/<%= s.page %>" <%- page===s.page?'aria-current="page"':'' %>><span class="num"><%= s.n %></span><%= s.nav %></a><% } %>
-<span class="sep" aria-hidden="true"></span><a href="/lokasi" <%- page==='lokasi'?'aria-current="page"':'' %>>Lokasi</a><a href="/diagram" <%- page==='diagram'?'aria-current="page"':'' %>>Diagram</a></nav>
+<span class="sep" aria-hidden="true"></span><a href="/lokasi" <%- page==='lokasi'?'aria-current="page"':'' %>>Lokasi</a><a href="/diagram" <%- page==='diagram'?'aria-current="page"':'' %>>Diagram</a></nav><% } %>
 <main id="isi">
 <% if(step){ %><p class="eyebrow">Langkah <%= step.n %> dari 5</p><% } %>
 <h1><%= title %></h1>
@@ -44,18 +44,10 @@ const diagrams=[['konteks','Diagram Konteks','Batas sistem dan pertukaran data d
 <% if(step){ %><section class="explain" aria-label="Penjelasan langkah"><div><h2>Apa yang dilakukan</h2><p><%= step.what %></p></div><div><h2>Siapa</h2><p><%= step.who %></p></div><div><h2>Hasilnya</h2><p><%= step.out %></p></div></section><% } %>
 
 <% if(page==='beranda'){ %>
-<% if(!user){ %>
-<div class="split"><div><p class="lead">Sistem ini membantu memilih lokasi usaha kuliner di sekitar Kampus I UIN Malang. Setiap lokasi dinilai dengan enam kriteria, diurutkan dengan metode <b>Weighted Product</b>, lalu hasilnya dipakai melatih model agar lokasi baru bisa diprediksi tanpa menghitung bobot.</p>
-<h2>Siapa memakai apa</h2><table class="plain"><tr><th>Admin</th><td>Mengatur kriteria dan bobot, melatih model</td></tr><tr><th>Penilai</th><td>Memberi skor setiap lokasi</td></tr><tr><th>Pimpinan</th><td>Melihat hasil, evaluasi dan mengunduh laporan</td></tr><tr><th>Pengguna umum</th><td>Prediksi lokasi tanpa login</td></tr></table>
-<a class="btn secondary" href="/prediksi">Coba prediksi tanpa login</a></div>
-<%- include('login',{csrf,demo}) %></div>
-<% }else{ %><p class="lead">Kerjakan langkah berikut berurutan. Status setiap langkah diperbarui otomatis.</p><% } %>
-<h2 class="section">Alur kerja sistem</h2>
+<p class="lead">Sistem ini membantu memilih lokasi usaha kuliner di sekitar Kampus I UIN Malang. Setiap lokasi dinilai dengan enam kriteria, diurutkan dengan metode <b>Weighted Product (WP)</b>, lalu hasil WP dipakai melatih model agar lokasi baru bisa diprediksi tanpa menghitung bobot.</p>
+<h2 class="section">Siapa memakai apa</h2><table class="plain"><tr><th>Admin</th><td>Mengatur kriteria dan bobot, menilai lokasi, melatih model</td></tr><tr><th>Penilai</th><td>Memberi skor setiap lokasi</td></tr><tr><th>Pimpinan</th><td>Melihat hasil, evaluasi dan mengunduh laporan</td></tr><tr><th>Semua peran</th><td>Melihat hasil WP dan memprediksi lokasi baru</td></tr></table>
+<h2 class="section">Alur kerja sistem</h2><p class="hint">Kerjakan berurutan dari langkah 1. Status setiap langkah diperbarui otomatis.</p>
 <ol class="flow"><% for(const s of steps){ %><li class="<%= s.done?'done':'' %>"><span class="num"><%= s.n %></span><div><h3><%= s.title %></h3><p><%= s.what %></p><p class="meta"><b>Siapa:</b> <%= s.who %> · <b>Status:</b> <%= s.status %></p></div><a class="btn <%= s.done?'secondary':'' %>" href="/<%= s.page %>">Buka</a></li><% } %></ol>
-
-<% }else if(page==='masuk'){ %>
-<div class="split"><div><p class="lead">Masuk sesuai peran untuk mengelola kriteria, menilai lokasi dan melihat hasil.</p><table class="plain"><tr><th>Admin</th><td>Langkah 1–5 seluruhnya</td></tr><tr><th>Penilai</th><td>Menilai lokasi (langkah 2) dan melihat hasil</td></tr><tr><th>Pimpinan</th><td>Melihat hasil, evaluasi dan laporan</td></tr></table><p>Hanya ingin mencoba prediksi? <a href="/prediksi">Buka langkah 5</a> tanpa login.</p></div>
-<%- include('login',{csrf,demo}) %></div>
 
 <% }else if(page==='kriteria'){ %>
 <% if(!criteria.length){ %><p class="notice">Belum ada kriteria. <%= admin?'Tambahkan kriteria di bawah, atau impor data awal dengan npm run impor-estimasi.':'Minta admin menambahkan kriteria.' %></p><% }else{ %>

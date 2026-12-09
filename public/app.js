@@ -34,3 +34,13 @@ if (saved) {
       : (place.value ? 'Lokasi ini belum pernah dinilai. Pilih skor untuk setiap kriteria.' : defaultNote);
   });
 }
+
+// Halaman masuk/daftar: tombol Lihat untuk menampilkan kata sandi.
+for (const button of document.querySelectorAll('.toggle-pw')) {
+  button.addEventListener('click', () => {
+    const input = button.previousElementSibling, show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    button.textContent = show ? 'Sembunyikan' : 'Lihat';
+    button.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
+  });
+}
