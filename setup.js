@@ -5,6 +5,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { pool, transaction } = require('./db');
 const read = file => parse(fs.readFileSync(path.join(__dirname,'data',file)), { columns:true,bom:true });
+// Akun bawaan agar bisa langsung login tanpa membuat akun lewat terminal.
+const demoAccounts = require('./akun-bawaan.json');
+const hashPassword = password => { const salt = crypto.randomBytes(16).toString('hex'); return `${salt}:${crypto.scryptSync(password,salt,64).toString('hex')}`; };
 const number = v => v === '' || v === undefined ? null : Number(v);
 
 async function migrate() {
@@ -35,20 +38,23 @@ async function setup() {
       [p.record_id,p.nama_lokasi,p.kategori,p.alamat,number(p.latitude),number(p.longitude),+p.jarak_dari_titik_referensi_meter,p.source_url||null]);
   });
   console.log(`Katalog siap: ${places.length} lokasi (70 OSM + 2 narasumber).`);
+  for (const a of demoAccounts) await pool.execute('INSERT IGNORE INTO accounts(username,password_hash,role) VALUES(?,?,?)',[a.username,hashPassword(a.password),a.role]);
+  console.log('Akun bawaan: ' + demoAccounts.map(a => `${a.username} / ${a.password}`).join(', '));
+  const [[filled]] = await pool.query('SELECT COUNT(*) AS n FROM observations');
+  if (!filled.n) await importEstimates('admin');
+  console.log('Setup selesai. Jalankan: npm start');
 }
 async function account() {
   const [username,role] = process.argv.slice(3);
   if (!username || username.length>80 || !['admin','penilai','pimpinan'].includes(role)) throw Error('Gunakan: npm run akun -- nama admin|penilai|pimpinan');
   const password = process.env.APP_PASSWORD;
   if (!password || password.length < 10) throw Error('Isi APP_PASSWORD melalui input tersembunyi (lihat README). Minimal 10 karakter.');
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password,salt,64).toString('hex');
-  await pool.execute('INSERT INTO accounts(username,password_hash,role) VALUES(?,?,?)',[username,`${salt}:${hash}`,role]);
+  await pool.execute('INSERT INTO accounts(username,password_hash,role) VALUES(?,?,?)',[username,hashPassword(password),role]);
   console.log('Akun dibuat.');
 }
 // Mengisi 6 kriteria awal (jika kosong) dan 72 observasi estimasi tim dari data/data_kriteria_lokasi.csv.
-async function importEstimates() {
-  const username = process.argv[3];
+async function importEstimates(name) {
+  const username = typeof name === 'string' ? name : (process.argv[3] || 'admin');
   const [[owner]] = await pool.execute("SELECT id FROM accounts WHERE username=? AND role IN ('admin','penilai')",[String(username||'')]);
   if (!owner) throw Error('Gunakan: npm run impor-estimasi -- <nama akun admin/penilai yang sudah dibuat>');
   const definitions = JSON.parse(fs.readFileSync(path.join(__dirname,'data','kriteria_awal.json'),'utf8'));
@@ -72,7 +78,7 @@ async function importEstimates() {
       }
     }
   });
-  console.log(`Impor selesai: ${rows.length} observasi berkode responden ${respondent}.`);
+  console.log(`Data awal terisi: 6 kriteria dan ${rows.length} penilaian lokasi (estimasi tim).`);
 }
 const command = {account, estimasi: importEstimates}[process.argv[2]] || setup;
 command().catch(e => {console.error(e.message);process.exitCode=1;}).finally(()=>pool.end());

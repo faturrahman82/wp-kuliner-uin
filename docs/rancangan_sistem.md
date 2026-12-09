@@ -9,7 +9,7 @@ Sistem dipandang sebagai satu proses: **0 · SPK Lokasi Kuliner**. Ada empat ent
 | Entitas | Data masuk ke sistem | Data keluar dari sistem |
 |---|---|---|
 | Admin | Kriteria, skala, bobot; perintah melatih model | Status konfigurasi dan hasil evaluasi |
-| Penilai | Observasi (skor C1–C6) dan keputusan manual narasumber | Peringkat WP |
+| Penilai | Penilaian lokasi (skor C1–C6) dan keputusan manual narasumber | Peringkat WP |
 | Pimpinan | Permintaan laporan | Laporan CSV peringkat dan evaluasi |
 | Pengguna umum | Nilai kriteria (mode pengguna) | Label prediksi Rendah/Sedang/Tinggi |
 
@@ -18,7 +18,7 @@ Sistem dipandang sebagai satu proses: **0 · SPK Lokasi Kuliner**. Ada empat ent
 | Proses | Masukan | Keluaran | Penyimpanan |
 |---|---|---|---|
 | 1. Kelola kriteria | Kriteria, jenis, bobot, arti skor 1–5 dari admin | Definisi kriteria | D1 Kriteria/Skala |
-| 2. Catat observasi | Skor per kriteria dan keputusan manual dari penilai | Rekaman penilaian | D2 Observasi/Skor |
+| 2. Nilai lokasi | Skor per kriteria dan keputusan manual dari penilai | Rekaman penilaian | D2 Observasi/Skor |
 | 3. Hitung WP | D1, D2, D4 Lokasi | Vektor S, V, label, peringkat, laporan CSV | — |
 | 4. Latih CART & BPNN | Skor dan label WP | Model terpilih dan metrik evaluasi | D3 Model aktif |
 | 5. Prediksi | Nilai kriteria dari pengguna dan D3 | Label prediksi | — |
@@ -52,5 +52,5 @@ Nilai S, V, label dan peringkat **tidak disimpan** karena merupakan turunan dan 
 |---|---|
 | Admin, Penilai, Pimpinan | Login berbasis peran; lihat peringkat WP dan evaluasi; ekspor laporan CSV |
 | Admin | Kelola kriteria, skala dan bobot (CRUD); latih dan bandingkan CART & BPNN |
-| Admin, Penilai | Catat observasi dan keputusan manual narasumber |
+| Admin, Penilai | Nilai lokasi dan keputusan manual narasumber |
 | Pengguna umum | Mode pengguna: masukkan nilai kriteria, terima label prediksi |

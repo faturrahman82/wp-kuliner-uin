@@ -1,44 +1,123 @@
-<% const titles={perhitungan:'Perhitungan WP',lokasi:'Direktori lokasi kuliner',kriteria:'Kriteria & skala',observasi:'Catatan observasi',peringkat:'Perhitungan WP',evaluasi:'Evaluasi model',prediksi:'Prediksi lokasi',diagram:'Diagram sistem',masuk:'Masuk ke ruang kerja'};
-const navLabels={perhitungan:'Perhitungan WP',lokasi:'Lokasi',kriteria:'Kriteria',observasi:'Observasi',evaluasi:'Evaluasi',prediksi:'Prediksi',diagram:'Diagram'};
+<%
 const admin=user?.role==='admin', editor=admin||user?.role==='penilai';
-const nav=['perhitungan','lokasi','kriteria',...(user?['observasi','evaluasi']:[]),'prediksi','diagram'];
-const fieldScales=c=>scales.filter(s=>s.criterion_id===c.id);
+const roleName={admin:'Admin',penilai:'Penilai',pimpinan:'Pimpinan'};
 const totalWeight=criteria.reduce((sum,c)=>sum+Number(c.weight),0);
-const diagrams=[['konteks','Diagram Konteks','Batas sistem dan pertukaran data dengan aktor.'],['dfd','DFD Level 1','Dari pencatatan observasi hingga prediksi.'],['erd','ERD','Enam entitas dan hubungan antarrekaman.'],['use-case','Use Case','Kegiatan pengguna menurut hak akses.']]; %>
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><%= titles[page] %> | Atlas Kuliner</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
+const fieldScales=c=>scales.filter(s=>s.criterion_id===c.id);
+const code=c=>'C'+(criteria.indexOf(c)+1);
+const meaning={Tinggi:'Lokasi layak diprioritaskan untuk membuka usaha kuliner.',Sedang:'Lokasi cukup layak; pertimbangkan faktor lain sebelum memutuskan.',Rendah:'Lokasi kurang layak dibanding lokasi lain.'};
+const modelName={CART:'Pohon keputusan (CART)',BPNN:'Backpropagation (BPNN)'};
+const assessed=new Set(observations.map(o=>o.place_id));
+const steps=[
+  {n:1,page:'kriteria',nav:'Kriteria',title:'Atur kriteria & bobot',who:'Admin',
+   what:'Menentukan kriteria penilaian lokasi, jenisnya (benefit atau cost), bobot dari narasumber, dan arti skor 1–5 untuk setiap kriteria.',
+   out:'Daftar kriteria dan bobot ternormalisasi yang dipakai di langkah 2 dan 3.',status:criteria.length?`${criteria.length} kriteria`:'Belum ada kriteria',done:criteria.length>0},
+  {n:2,page:'penilaian',nav:'Penilaian',title:'Nilai setiap lokasi',who:'Admin dan Penilai',
+   what:'Memilih lokasi lalu memberi skor 1–5 untuk setiap kriteria. Satu lokasi cukup dinilai sekali; menyimpan ulang lokasi yang sama memperbarui skornya.',
+   out:'Data penilaian lokasi. Minimal 60 lokasi agar model di langkah 4 bisa dilatih.',status:`${rows.length} lokasi dinilai lengkap`,done:rows.length>=60},
+  {n:3,page:'hasil',nav:'Hasil WP',title:'Lihat hasil Weighted Product',who:'Semua pengguna yang login',
+   what:'Sistem otomatis menghitung vektor S dan V, mengurutkan lokasi dari V terbesar, lalu memberi label Tinggi, Sedang atau Rendah.',
+   out:'Peringkat lokasi dan laporan CSV. Label menjadi data latih di langkah 4.',status:rows.length?`${rows.length} lokasi diperingkat`:'Belum ada hasil',done:rows.length>0},
+  {n:4,page:'model',nav:'Model',title:'Latih dan bandingkan model',who:'Admin (hasil dapat dilihat semua pengguna login)',
+   what:'Label hasil WP dipakai melatih pohon keputusan dan backpropagation dengan pembagian data 70:30 dan 80:20. Model terbaik dipakai untuk prediksi.',
+   out:'Model prediksi beserta confusion matrix, akurasi, precision, recall dan F1.',status:model?`Model aktif: ${modelName[model.name]}`:'Model belum dilatih',done:!!model},
+  {n:5,page:'prediksi',nav:'Prediksi',title:'Prediksi lokasi baru',who:'Siapa saja, tanpa login',
+   what:'Pengguna cukup memilih skor tiap kriteria untuk lokasi yang ingin dicek. Bobot tidak perlu diisi; model langsung memberi label.',
+   out:'Label prediksi Tinggi, Sedang atau Rendah.',status:model?'Siap dipakai':'Menunggu model',done:!!model}];
+const step=steps.find(s=>s.page===page);
+const titles={beranda:'SPK Lokasi Usaha Kuliner',masuk:'Masuk',lokasi:'Direktori lokasi',diagram:'Diagram sistem'};
+const title=step?step.title:titles[page];
+const chip=l=>`<span class="chip ${String(l||'').toLowerCase()}">${l}</span>`;
+const diagrams=[['konteks','Diagram Konteks','Batas sistem dan pertukaran data dengan aktor.'],['dfd','DFD Level 1','Lima proses dari kriteria hingga prediksi.'],['erd','ERD','Enam entitas yang dinormalisasi sampai 3NF.'],['use-case','Use Case','Kegiatan pengguna menurut hak akses.']];
+%>
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><%= title %> · SPK Lokasi Kuliner</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
 <body><a class="skip" href="#isi">Lewati navigasi</a>
-<header><a class="brand" href="/perhitungan">Atlas <i>Kuliner</i></a><span class="campus">UIN Malang</span>
-<% if(user){ %><form class="session" method="post" action="/keluar"><input type="hidden" name="csrf" value="<%= csrf %>"><span><%= user.name %> · <%= user.role %></span><button>Keluar</button></form><% }else{ %><a class="session" href="/masuk">Masuk</a><% } %></header>
-<nav aria-label="Menu utama"><% for(const n of nav){ %><a href="/<%= n %>" <%- n===page?'aria-current="page"':'' %>><%= navLabels[n] %></a><% } %></nav>
-<main id="isi"><h1><%= titles[page] %></h1>
-<% if(flash){ %><p class="notice" role="status"><%= flash %></p><% } %>
-<% if(page==='perhitungan'){ %>
-<div class="intro"><p>Nilai setiap observasi dengan Weighted Product. Bobot cost menggunakan pangkat negatif; skor V menentukan urutan prioritas.</p><aside><strong><%= rows.length %></strong> observasi lengkap</aside></div>
-<section class="formula"><h2>Formula Weighted Product</h2><p>Bobot setiap kriteria dinormalisasi, lalu digunakan pada skor yang tercatat:</p><p class="formula-equation"><code>Sᵢ = ∏ xᵢⱼ<sup>(wⱼ / Σw)</sup></code> untuk benefit, dan <code>Sᵢ = ∏ xᵢⱼ<sup>(−wⱼ / Σw)</sup></code> untuk cost.</p><p>Nilai preferensi <code>Vᵢ = Sᵢ / ΣS</code>. Urutan peringkat mengikuti nilai V terbesar.</p>
-<% if(criteria.length){ %><div class="scroll"><table><thead><tr><th>Kriteria</th><th>Jenis</th><th>Bobot awal</th><th>Bobot normal</th></tr></thead><tbody><% for(const c of criteria){ %><tr><td><%= c.name %></td><td><%= c.kind %></td><td><%= Number(c.weight).toFixed(3) %></td><td><%= (Number(c.weight)/totalWeight).toFixed(4) %></td></tr><% } %></tbody></table></div><p class="formula-note">Label: sepertiga teratas nilai V = Tinggi, sepertiga tengah = Sedang, sepertiga terbawah = Rendah, sehingga ketiga kelas seimbang untuk pelatihan model. Konfirmasikan aturan label dengan narasumber sebelum digunakan dalam laporan.</p><% }else{ %><p class="formula-note">Bobot belum dimasukkan. Admin dapat mengatur bobot, jenis, dan skala setelah masuk.</p><% } %></section>
-<% if(rows.length){ %><% if(user){ %><a class="action" href="/ekspor/wp.csv">Unduh laporan CSV</a><% } %><div class="scroll"><table><thead><tr><% for(const h of ['Urut','Lokasi · responden','Vektor S','Vektor V','Label WP',...(user?['Manual']:[])]){ %><th><%= h %></th><% } %></tr></thead><tbody><% for(const [i,r] of rows.entries()){ %><tr><td><%= i+1 %></td><td><%= r.name %><% if(user){ %><small class="subrow"><%= r.respondent %></small><% } %></td><td><%= r.s.toFixed(6) %></td><td><%= r.v.toFixed(6) %></td><td><%= r.label %></td><% if(user){ %><td><%= r.manual_label||'Belum dinilai' %></td><% } %></tr><% } %></tbody></table></div><% }else if(!criteria.length){ %><p class="notice">Kriteria belum diatur, jadi vektor S dan V belum dapat dihitung. Admin dapat memasukkan kriteria, skala, dan bobot dari hasil konfirmasi narasumber.</p><% if(admin){ %><a class="action" href="/kriteria">Atur kriteria</a><% }else{ %><a class="action" href="/masuk">Masuk sebagai admin</a><% } %><% }else{ %><p class="notice">Kriteria sudah ada, tetapi belum ada observasi lengkap untuk dihitung. <% if(admin||user?.role==='penilai'){ %><a href="/observasi">Catat observasi</a><% }else{ %><a href="/masuk">Masuk untuk melanjutkan pencatatan</a><% } %></p><% } %>
+<header class="top"><a class="brand" href="/">SPK Lokasi Kuliner <small>UIN Malang</small></a>
+<% if(user){ %><form class="who" method="post" action="/keluar"><input type="hidden" name="csrf" value="<%= csrf %>"><span><b><%= user.name %></b> · <%= roleName[user.role] %></span><button class="ghost">Keluar</button></form><% }else{ %><a class="btn small" href="/masuk">Masuk</a><% } %></header>
+<nav class="steps-nav" aria-label="Alur kerja">
+<a href="/" <%- page==='beranda'?'aria-current="page"':'' %>>Beranda</a>
+<% for(const s of steps){ %><a href="/<%= s.page %>" <%- page===s.page?'aria-current="page"':'' %>><span class="num"><%= s.n %></span><%= s.nav %></a><% } %>
+<span class="sep" aria-hidden="true"></span><a href="/lokasi" <%- page==='lokasi'?'aria-current="page"':'' %>>Lokasi</a><a href="/diagram" <%- page==='diagram'?'aria-current="page"':'' %>>Diagram</a></nav>
+<main id="isi">
+<% if(step){ %><p class="eyebrow">Langkah <%= step.n %> dari 5</p><% } %>
+<h1><%= title %></h1>
+<% if(flash){ %><p class="notice ok" role="status"><%= flash %></p><% } %>
+<% if(step){ %><section class="explain" aria-label="Penjelasan langkah"><div><h2>Apa yang dilakukan</h2><p><%= step.what %></p></div><div><h2>Siapa</h2><p><%= step.who %></p></div><div><h2>Hasilnya</h2><p><%= step.out %></p></div></section><% } %>
+
+<% if(page==='beranda'){ %>
+<% if(!user){ %>
+<div class="split"><div><p class="lead">Sistem ini membantu memilih lokasi usaha kuliner di sekitar Kampus I UIN Malang. Setiap lokasi dinilai dengan enam kriteria, diurutkan dengan metode <b>Weighted Product</b>, lalu hasilnya dipakai melatih model agar lokasi baru bisa diprediksi tanpa menghitung bobot.</p>
+<h2>Siapa memakai apa</h2><table class="plain"><tr><th>Admin</th><td>Mengatur kriteria dan bobot, melatih model</td></tr><tr><th>Penilai</th><td>Memberi skor setiap lokasi</td></tr><tr><th>Pimpinan</th><td>Melihat hasil, evaluasi dan mengunduh laporan</td></tr><tr><th>Pengguna umum</th><td>Prediksi lokasi tanpa login</td></tr></table>
+<a class="btn secondary" href="/prediksi">Coba prediksi tanpa login</a></div>
+<%- include('login',{csrf,demo}) %></div>
+<% }else{ %><p class="lead">Kerjakan langkah berikut berurutan. Status setiap langkah diperbarui otomatis.</p><% } %>
+<h2 class="section">Alur kerja sistem</h2>
+<ol class="flow"><% for(const s of steps){ %><li class="<%= s.done?'done':'' %>"><span class="num"><%= s.n %></span><div><h3><%= s.title %></h3><p><%= s.what %></p><p class="meta"><b>Siapa:</b> <%= s.who %> · <b>Status:</b> <%= s.status %></p></div><a class="btn <%= s.done?'secondary':'' %>" href="/<%= s.page %>">Buka</a></li><% } %></ol>
+
+<% }else if(page==='masuk'){ %>
+<div class="split"><div><p class="lead">Masuk sesuai peran untuk mengelola kriteria, menilai lokasi dan melihat hasil.</p><table class="plain"><tr><th>Admin</th><td>Langkah 1–5 seluruhnya</td></tr><tr><th>Penilai</th><td>Menilai lokasi (langkah 2) dan melihat hasil</td></tr><tr><th>Pimpinan</th><td>Melihat hasil, evaluasi dan laporan</td></tr></table><p>Hanya ingin mencoba prediksi? <a href="/prediksi">Buka langkah 5</a> tanpa login.</p></div>
+<%- include('login',{csrf,demo}) %></div>
+
+<% }else if(page==='kriteria'){ %>
+<% if(!criteria.length){ %><p class="notice">Belum ada kriteria. <%= admin?'Tambahkan kriteria di bawah, atau impor data awal dengan npm run impor-estimasi.':'Minta admin menambahkan kriteria.' %></p><% }else{ %>
+<div class="scroll"><table><thead><tr><th>Kode</th><th>Kriteria</th><th>Jenis</th><th>Bobot</th><th>Bobot normal</th></tr></thead><tbody><% for(const c of criteria){ %><tr><td><%= code(c) %></td><td><%= c.name %></td><td><%= c.kind==='cost'?'Cost (makin kecil makin baik)':'Benefit (makin besar makin baik)' %></td><td><%= Number(c.weight) %></td><td><%= (Number(c.weight)/totalWeight).toFixed(4) %></td></tr><% } %></tbody></table></div>
+<p class="hint">Bobot normal = bobot ÷ total bobot (<%= totalWeight %>). Klik kriteria di bawah untuk melihat arti skor 1–5<%= admin?' atau mengubahnya':'' %>.</p><% } %>
+<% for(const c of [...criteria,...(admin?[null]:[])]){ %><details class="card"><summary><%= c?`${code(c)} · ${c.name}`:'+ Tambah kriteria baru' %></summary>
+<% if(admin){ %><form method="post" class="form"><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="id" value="<%= c?.id||'' %>">
+<label>Nama kriteria<input name="name" maxlength="100" required value="<%= c?.name||'' %>"></label>
+<div class="row"><label>Jenis<select name="kind"><option value="benefit">Benefit (makin besar makin baik)</option><option value="cost" <%= c?.kind==='cost'?'selected':'' %>>Cost (makin kecil makin baik)</option></select></label><label>Bobot<input name="weight" type="number" step="any" min="0.000001" required value="<%= c?.weight||'' %>"></label></div>
+<fieldset><legend>Arti skor</legend><% for(let i=1;i<=5;i++){ %><label class="inline"><span>Skor <%= i %></span><input required maxlength="200" name="s<%= i %>" value="<%= c?fieldScales(c).find(s=>s.score===i)?.description:'' %>"></label><% } %></fieldset>
+<div class="actions"><button>Simpan kriteria</button><% if(c){ %><button class="danger" name="action" value="delete" formnovalidate>Hapus</button><% } %></div></form>
+<% }else{ %><ol class="scale"><% for(const s of fieldScales(c)){ %><li><b><%= s.score %></b> <%= s.description %></li><% } %></ol><% } %></details><% } %>
+
+<% }else if(page==='penilaian'){ %>
+<p class="progress"><b><%= assessed.size %></b> dari <%= places.length %> lokasi sudah dinilai · <%= rows.length %> lengkap untuk semua kriteria</p>
+<% if(!criteria.length){ %><p class="notice">Atur kriteria dulu di langkah 1.</p><% }else if(!editor){ %><p class="notice">Peran pimpinan hanya dapat melihat. Penilaian diisi oleh admin atau penilai.</p><% }else{ %>
+<form class="form card" method="post" id="form-penilaian"><input type="hidden" name="csrf" value="<%= csrf %>">
+<label>Lokasi yang dinilai<select name="place" id="place" required><option value="">Pilih lokasi…</option><% for(const p of places){ %><option value="<%= p.id %>"><%= assessed.has(p.id)?'✓ ':'' %><%= p.name %> (<%= p.id %>)</option><% } %></select></label>
+<p class="hint" id="place-note" role="status">Tanda ✓ berarti lokasi sudah pernah dinilai. Memilihnya akan mengisi skor lama supaya bisa diperbarui.</p>
+<% for(const c of criteria){ %><label><%= code(c) %> · <%= c.name %><select name="c<%= c.id %>" data-criterion="<%= c.id %>" required><option value="">Pilih skor…</option><% for(const s of fieldScales(c)){ %><option value="<%= s.score %>"><%= s.score %> — <%= s.description %></option><% } %></select></label><% } %>
+<label>Keputusan narasumber (opsional)<select name="manual" id="manual"><option value="">Belum ada</option><% for(const l of labels){ %><option><%= l %></option><% } %></select></label>
+<p class="hint">Isi hanya jika narasumber sudah memberi penilaiannya sendiri untuk lokasi ini. Dipakai sebagai pembanding di langkah 4.</p>
+<button>Simpan penilaian</button></form>
+<script type="application/json" id="saved-scores"><%- JSON.stringify(Object.fromEntries(observations.map(o=>[o.place_id,{by:o.recorder,manual:o.manual_label,s:Object.fromEntries(scores.filter(x=>x.observation_id===o.id).map(x=>[x.criterion_id,x.score]))}]))).replace(/</g,'\\u003c') %></script><% } %>
+<% const pending=places.filter(p=>!assessed.has(p.id)); if(pending.length){ %><details class="card"><summary>Lokasi yang belum dinilai (<%= pending.length %>)</summary><ul class="cols"><% for(const p of pending){ %><li><%= p.name %> <small>(<%= p.id %>)</small></li><% } %></ul></details><% } %>
+<a class="btn next" href="/hasil">Lanjut ke langkah 3: Hasil WP →</a>
+
+<% }else if(page==='hasil'){ %>
+<% if(!rows.length){ %><p class="notice"><%= criteria.length?'Belum ada lokasi yang dinilai lengkap. Isi penilaian di langkah 2.':'Atur kriteria dulu di langkah 1.' %></p><% }else{ %>
+<details class="card"><summary>Cara sistem menghitung</summary><ol class="how"><li><b>Normalisasi bobot:</b> w = bobot ÷ total bobot. Kriteria cost diberi tanda negatif.</li><li><b>Vektor S:</b> S = skor C1<sup>w1</sup> × skor C2<sup>w2</sup> × … untuk setiap lokasi.</li><li><b>Vektor V:</b> V = S ÷ jumlah S semua lokasi. Lokasi diurutkan dari V terbesar.</li><li><b>Label:</b> sepertiga teratas = Tinggi, sepertiga tengah = Sedang, sepertiga terbawah = Rendah.</li></ol></details>
+<div class="summary"><% for(const l of ['Tinggi','Sedang','Rendah']){ %><div class="stat"><%- chip(l) %><b><%= rows.filter(r=>r.label===l).length %></b><span>lokasi</span></div><% } %><a class="btn secondary" href="/ekspor/wp.csv">Unduh laporan CSV</a></div>
+<div class="scroll"><table><thead><tr><th>No</th><th>Lokasi</th><th>Vektor S</th><th>Vektor V</th><th>Label</th><th>Narasumber</th></tr></thead><tbody><% for(const [i,r] of rows.entries()){ %><tr><td><%= i+1 %></td><td><%= r.name %> <small>(<%= r.place_id %>)</small></td><td><%= r.s.toFixed(4) %></td><td><%= r.v.toFixed(6) %></td><td><%- chip(r.label) %></td><td><%= r.manual_label||'—' %></td></tr><% } %></tbody></table></div><% } %>
+<a class="btn next" href="/model">Lanjut ke langkah 4: Model →</a>
+
+<% }else if(page==='model'){ const checked=rows.filter(r=>r.manual_label); %>
+<% if(admin){ %><form class="form card" method="post"><input type="hidden" name="csrf" value="<%= csrf %>"><p><%= rows.length>=60?`Data siap: ${rows.length} lokasi berlabel.`:`Butuh minimal 60 lokasi berlabel; sekarang ${rows.length}.` %> Pelatihan memakan waktu kurang dari satu detik.</p>
+<details><summary>Pengaturan lanjutan</summary><label>Seed pembagian data (angka acak, boleh diganti)<input name="seed" type="number" min="0" max="4294967295" value="<%= model?.seed??42 %>"></label></details>
+<button <%= rows.length<60?'disabled':'' %>><%= model?'Latih ulang model':'Latih dan bandingkan model' %></button></form><% } %>
+<% if(!model){ %><p class="notice"><%= admin?'Model belum dilatih. Tekan tombol di atas.':'Model belum dilatih. Minta admin melatih model.' %> Model juga perlu dilatih ulang setiap kali kriteria, bobot atau penilaian berubah, atau server dinyalakan ulang.</p><% }else{ %>
+<div class="scroll"><table><thead><tr><th>Model</th><th>Akurasi 70:30</th><th>Akurasi 80:20</th><th>F1 makro 80:20</th></tr></thead><tbody><% for(const m of models){ const a=model.results.find(r=>r.name===m&&r.ratio===0.7), b=model.results.find(r=>r.name===m&&r.ratio===0.8); %><tr class="<%= m===model.name?'best':'' %>"><td><%= modelName[m] %><%= m===model.name?' · dipakai untuk prediksi':'' %></td><td><%= (a.accuracy*100).toFixed(1) %>%</td><td><%= (b.accuracy*100).toFixed(1) %>%</td><td><%= b.macroF1.toFixed(2) %></td></tr><% } %></tbody></table></div>
+<p class="hint">Model dengan akurasi 80:20 tertinggi dipakai untuk prediksi (seed <%= model.seed %>). Akurasi tinggi berarti model berhasil meniru aturan WP.</p>
+<p>Perbandingan dengan narasumber: <% if(checked.length){ const guess=model.classifier.predict(checked.map(r=>r.x)); %>label WP cocok pada <b><%= checked.filter(r=>r.label===r.manual_label).length %> dari <%= checked.length %></b> lokasi, prediksi model cocok pada <b><%= checked.filter((r,i)=>labels[guess[i]]===r.manual_label).length %> dari <%= checked.length %></b>.<% }else{ %>belum ada keputusan narasumber. Isi kolom “Keputusan narasumber” di langkah 2 untuk minimal 10 lokasi.<% } %></p>
+<a class="btn secondary" href="/ekspor/evaluasi.csv">Unduh hasil evaluasi CSV</a>
+<h2 class="section">Rincian evaluasi</h2>
+<% for(const r of model.results){ %><details class="card"><summary><%= modelName[r.name] %> · split <%= r.ratio===0.7?'70:30':'80:20' %> · akurasi <%= (r.accuracy*100).toFixed(1) %>%</summary><p>Data latih <%= r.train %> lokasi, data uji <%= r.test %> lokasi.</p>
+<div class="grid2"><div class="scroll"><table><caption>Confusion matrix (baris = label WP, kolom = prediksi)</caption><tr><th></th><% for(const l of labels){ %><th><%= l %></th><% } %></tr><% for(const [i,line] of r.matrix.entries()){ %><tr><th><%= labels[i] %></th><% for(const [j,n] of line.entries()){ %><td class="<%= i===j?'hit':'' %>"><%= n %></td><% } %></tr><% } %></table></div>
+<div class="scroll"><table><tr><th>Kelas</th><th>Precision</th><th>Recall</th><th>F1</th></tr><% for(const c of r.classes){ %><tr><td><%= c.name %></td><td><%= c.precision.toFixed(2) %></td><td><%= c.recall.toFixed(2) %></td><td><%= c.f1.toFixed(2) %></td></tr><% } %></table></div></div></details><% } %><% } %>
+<a class="btn next" href="/prediksi">Lanjut ke langkah 5: Prediksi →</a>
+
+<% }else if(page==='prediksi'){ %>
+<% if(result){ %><section class="result <%= result.label.toLowerCase() %>" role="status"><p>Hasil prediksi</p><strong><%= result.label %></strong><p><%= meaning[result.label] %></p><p class="meta">Skor yang dimasukkan: <%= result.x.map((v,i)=>`C${i+1}=${v}`).join(', ') %> · model <%= modelName[result.model] %></p></section><% } %>
+<% if(!model){ %><p class="notice">Model belum dilatih untuk data saat ini, jadi prediksi belum bisa dipakai. Admin perlu melatih model di langkah 4.</p><% }else if(!criteria.length){ %><p class="notice">Kriteria belum diatur.</p><% }else{ %>
+<form class="form card" method="post"><input type="hidden" name="csrf" value="<%= csrf %>">
+<% for(const c of criteria){ %><label><%= code(c) %> · <%= c.name %><select name="c<%= c.id %>" required><option value="">Pilih skor…</option><% for(const s of fieldScales(c)){ %><option value="<%= s.score %>" <%= result?.x[criteria.indexOf(c)]===s.score?'selected':'' %>><%= s.score %> — <%= s.description %></option><% } %></select></label><% } %>
+<button>Prediksi label lokasi</button></form><% } %>
+
 <% }else if(page==='lokasi'){ %>
-<div class="intro"><p>Direktori usaha kuliner dalam radius dua kilometer dari Rektorat Kampus I. Telusuri lokasi sebelum mencatat penilaian.</p><aside><strong><%= places.length %></strong> lokasi tercatat</aside></div>
-<div class="filters"><label>Cari nama atau alamat<input type="search" id="search" placeholder="Misalnya: bakso"></label><label>Kategori<select id="category"><option value="">Semua kategori</option><% for(const k of [...new Set(places.map(p=>p.category))].sort()){ %><option><%= k %></option><% } %></select></label></div>
-<p id="count" role="status"><%= places.length %> lokasi · terdekat dahulu</p>
+<p class="lead">Daftar usaha kuliner dalam radius 2 km dari Rektorat Kampus I, urut dari yang terdekat. Data dari OpenStreetMap ditambah dua lokasi narasumber.</p>
+<div class="filters card"><label>Cari nama atau alamat<input type="search" id="search" placeholder="Misalnya: bakso"></label><label>Kategori<select id="category"><option value="">Semua kategori</option><% for(const k of [...new Set(places.map(p=>p.category))].sort()){ %><option><%= k %></option><% } %></select></label></div>
+<p id="count" role="status"><%= places.length %> lokasi</p>
 <div class="listing"><% for(const p of places){ %><article data-category="<%= p.category %>"><span class="code"><%= p.id %></span><div><h2><% if(p.source_url){ %><a href="<%= p.source_url %>"><%= p.name %></a><% }else{ %><%= p.name %><% } %></h2><p><%= p.category %><%= p.address?' · '+p.address:'' %></p></div><b><%= Math.round(p.distance_m).toLocaleString('id-ID') %> m</b></article><% } %></div>
-<% }else if(page==='diagram'){ %><div class="listing"><% for(const [i,d] of diagrams.entries()){ %><article><span class="code">0<%= i+1 %></span><div><h2><a href="/diagram/<%= d[0] %>.html"><%= d[1] %></a></h2><p><%= d[2] %></p></div></article><% } %></div>
-<% }else if(page==='masuk'){ %><form class="panel" method="post"><input type="hidden" name="csrf" value="<%= csrf %>"><label>Nama pengguna<input name="username" autocomplete="username" required></label><label>Kata sandi<input type="password" name="password" autocomplete="current-password" required></label><button>Masuk ke ruang kerja</button></form>
-<% }else if(page==='kriteria'){ %><p>Gunakan bobot dan definisi skala yang sudah disepakati bersama narasumber. Skor biaya yang lebih besar berarti beban lebih tinggi.</p>
-<% if(!criteria.length){ %><p class="notice">Belum ada kriteria. Admin dapat memasukkan hasil konfirmasi narasumber.</p><% } %>
-<% for(const c of [...criteria,...(admin?[null]:[])]){ %><details><summary><%= c?`${c.name} · ${c.kind} · bobot ${c.weight}`:'Tambah kriteria' %></summary>
-<% if(admin){ %><form method="post" class="panel"><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="id" value="<%= c?.id||'' %>"><label>Nama kriteria<input name="name" maxlength="100" required value="<%= c?.name||'' %>"></label><label>Jenis<select name="kind"><option value="benefit">Benefit</option><option value="cost" <%= c?.kind==='cost'?'selected':'' %>>Cost</option></select></label><label>Bobot<input name="weight" type="number" step="any" min="0.000001" required value="<%= c?.weight||'' %>"></label>
-<% for(let i=1;i<=5;i++){ %><label>Arti skor <%= i %><input required maxlength="200" name="s<%= i %>" value="<%= c?fieldScales(c).find(s=>s.score===i)?.description:'' %>"></label><% } %><button>Simpan kriteria</button><% if(c){ %><button class="secondary" name="action" value="delete" formnovalidate>Hapus kriteria</button><% } %></form>
-<% }else{ %><ol><% for(const s of fieldScales(c)){ %><li><%= s.description %></li><% } %></ol><% } %></details><% } %>
-<% }else if(page==='observasi'||page==='prediksi'){ %>
-<p><%= page==='observasi'?'Satu observasi mencatat satu responden yang menilai satu lokasi. Mengirim ulang pasangan yang sama memperbarui penilaiannya.':'Pilih nilai setiap kriteria. Model menggunakan nilai tersebut tanpa meminta bobot.' %></p>
-<% if(page==='observasi'){ %><p><%= observations.length %> observasi tersimpan · <%= rows.length %> lengkap menurut kriteria saat ini.</p><% } %>
-<% if(page==='prediksi'&&!model){ %><p class="notice">Belum ada model terlatih untuk data saat ini.</p><% }else if(!criteria.length){ %><p class="notice">Tetapkan kriteria terlebih dahulu.</p><% }else if(editor||page==='prediksi'){ %>
-<form class="panel" method="post"><input type="hidden" name="csrf" value="<%= csrf %>">
-<% if(page==='observasi'){ %><label>Kode responden<input name="respondent" maxlength="60" required></label><label>Lokasi<select name="place" required><option value="">Pilih lokasi</option><% for(const p of places){ %><option value="<%= p.id %>"><%= p.name %> (<%= p.id %>)</option><% } %></select></label><% } %>
-<% for(const c of criteria){ %><label><%= c.name %><select name="c<%= c.id %>" required><option value="">Pilih skor</option><% for(const s of fieldScales(c)){ %><option value="<%= s.score %>"><%= s.score %> · <%= s.description %></option><% } %></select></label><% } %>
-<% if(page==='observasi'){ %><label>Keputusan manual narasumber<select name="manual"><option value="">Belum dinilai</option><% for(const l of labels){ %><option><%= l %></option><% } %></select></label><% } %><button><%= page==='prediksi'?'Prediksi label':'Simpan observasi' %></button></form><% } %>
-<% }else if(page==='evaluasi'){ const checked=rows.filter(r=>r.manual_label); %><p>Pohon keputusan (CART, kedalaman maksimal 6) dan backpropagation (BPNN: 1 lapisan tersembunyi 10 neuron sigmoid, keluaran softmax, learning rate 0,1, 1.000 epoch) diuji dengan pembagian 70:30 dan 80:20 berdasarkan lokasi. Seluruh observasi lokasi yang sama tetap dalam satu kelompok.</p><p>WP cocok dengan keputusan manual pada <b><%= checked.filter(r=>r.label===r.manual_label).length %> dari <%= checked.length %></b> observasi yang sudah dinilai narasumber (target minimal 10).<% if(model&&checked.length){ const guess=model.classifier.predict(checked.map(r=>r.x)); %> Model <%= model.name %> cocok pada <b><%= checked.filter((r,i)=>labels[guess[i]]===r.manual_label).length %> dari <%= checked.length %></b>.<% } %></p>
-<% if(admin){ %><form class="panel" method="post"><input type="hidden" name="csrf" value="<%= csrf %>"><label>Seed pembagian lokasi<input name="seed" type="number" min="0" max="4294967295" value="<%= model?.seed??42 %>" required></label><button <%= rows.length<60?'disabled':'' %>>Latih dan bandingkan model</button></form><% } %>
-<% if(!model){ %><p class="notice">Model belum tersedia. Terkumpul <%= rows.length %> dari minimal 60 observasi lengkap.</p><% }else{ %><h2>Model prediksi: <%= model.name %></h2><a class="action" href="/ekspor/evaluasi.csv">Unduh hasil evaluasi CSV</a><% for(const r of model.results){ %><details open><summary><%= r.name %> · <%= r.ratio===0.7?'70:30':'80:20' %> · akurasi <%= (r.accuracy*100).toFixed(1) %>%</summary><p>Latih <%= r.train %>, uji <%= r.test %> · F1 makro <%= r.macroF1.toFixed(2) %>.</p><div class="scroll"><table><caption>Confusion matrix (baris aktual, kolom prediksi)</caption><tr><th>Aktual \ Prediksi</th><% for(const l of labels){ %><th><%= l %></th><% } %></tr><% for(const [i,line] of r.matrix.entries()){ %><tr><th><%= labels[i] %></th><% for(const n of line){ %><td><%= n %></td><% } %></tr><% } %></table></div><div class="scroll"><table><tr><th>Kelas</th><th>Precision</th><th>Recall</th><th>F1</th><th>Jumlah uji</th></tr><% for(const c of r.classes){ %><tr><td><%= c.name %></td><td><%= c.precision.toFixed(2) %></td><td><%= c.recall.toFixed(2) %></td><td><%= c.f1.toFixed(2) %></td><td><%= c.support %></td></tr><% } %></table></div></details><% } %><% } %><% } %>
-</main><footer>Atlas Kuliner · Kampus I UIN Malang <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a></footer></body></html>
+
+<% }else if(page==='diagram'){ %><p class="lead">Rancangan sistem yang dipakai di laporan.</p><div class="listing"><% for(const [i,d] of diagrams.entries()){ %><article><span class="code">0<%= i+1 %></span><div><h2><a href="/diagram/<%= d[0] %>.html"><%= d[1] %></a></h2><p><%= d[2] %></p></div></article><% } %></div><% } %>
+</main>
+<footer>SPK Lokasi Usaha Kuliner · Kampus I UIN Malang · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors (ODbL)</a></footer></body></html>

@@ -1,0 +1,5 @@
+[
+  {"username": "admin", "password": "admin123", "role": "admin", "label": "Admin", "desc": "Atur kriteria, nilai lokasi, latih model"},
+  {"username": "penilai", "password": "penilai123", "role": "penilai", "label": "Penilai", "desc": "Nilai lokasi dan lihat hasil"},
+  {"username": "pimpinan", "password": "pimpinan123", "role": "pimpinan", "label": "Pimpinan", "desc": "Lihat hasil, evaluasi dan laporan"}
+]

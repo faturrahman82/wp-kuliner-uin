@@ -15,3 +15,22 @@ if (search) {
   search.addEventListener('input',filter);
   category.addEventListener('change',filter);
 }
+
+// Langkah 2: saat lokasi yang sudah dinilai dipilih, isi skor lamanya supaya mudah diperbarui.
+const saved = document.querySelector('#saved-scores');
+if (saved) {
+  const data = JSON.parse(saved.textContent);
+  const place = document.querySelector('#place');
+  const note = document.querySelector('#place-note');
+  const defaultNote = note.textContent;
+  place.addEventListener('change', () => {
+    const entry = data[place.value];
+    for (const select of document.querySelectorAll('[data-criterion]')) {
+      select.value = entry?.s[select.dataset.criterion] ?? '';
+    }
+    document.querySelector('#manual').value = entry?.manual ?? '';
+    note.textContent = entry
+      ? `Lokasi ini sudah dinilai${entry.by ? ' oleh ' + entry.by : ''}. Skor lama sudah diisikan; ubah lalu simpan untuk memperbarui.`
+      : (place.value ? 'Lokasi ini belum pernah dinilai. Pilih skor untuk setiap kriteria.' : defaultNote);
+  });
+}
