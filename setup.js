@@ -2,15 +2,18 @@ const mysql = require('mysql2/promise');
 const { parse } = require('csv-parse/sync');
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const { pool, transaction } = require('./db');
 const read = file => parse(fs.readFileSync(path.join(__dirname,'data',file)), { columns:true,bom:true });
-const hashPassword = password => { const salt = crypto.randomBytes(16).toString('hex'); return `${salt}:${crypto.scryptSync(password,salt,64).toString('hex')}`; };
 const number = v => v === '' || v === undefined ? null : Number(v);
 
 async function migrate() {
   // Basis data dari versi sebelumnya: lokasi narasumber belum punya koordinat, dan label kini tiga kelas.
-  await pool.query('ALTER TABLE observations MODIFY recorded_by INT NULL');
+  // Versi sebelumnya memakai akun login; aplikasi sekarang tanpa akun, jadi kolom dan tabel akun dihapus.
+  const [fks] = await pool.query("SELECT CONSTRAINT_NAME AS name FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='observations' AND COLUMN_NAME='recorded_by' AND REFERENCED_TABLE_NAME IS NOT NULL");
+  for (const fk of fks) await pool.query(`ALTER TABLE observations DROP FOREIGN KEY \`${fk.name}\``);
+  const [[recorded]] = await pool.query("SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='observations' AND COLUMN_NAME='recorded_by'");
+  if (recorded.n) await pool.query('ALTER TABLE observations DROP COLUMN recorded_by');
+  await pool.query('DROP TABLE IF EXISTS accounts');
   await pool.query('ALTER TABLE places MODIFY latitude DOUBLE NULL, MODIFY longitude DOUBLE NULL, MODIFY source_url VARCHAR(300) NULL');
   const [[column]] = await pool.query("SELECT COLUMN_TYPE AS type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='observations' AND COLUMN_NAME='manual_label'");
   if (column && column.type.includes('prioritas')) {
@@ -36,38 +39,13 @@ async function setup() {
       'INSERT INTO places VALUES (?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE id=places.id',
       [p.record_id,p.nama_lokasi,p.kategori,p.alamat,number(p.latitude),number(p.longitude),+p.jarak_dari_titik_referensi_meter,p.source_url||null]);
   });
-  // Hapus akun bawaan dari versi sebelumnya (admin/admin123 dsb.) jika kata sandinya belum diganti.
-  const oldDemo = {admin:'admin123', penilai:'penilai123', pimpinan:'pimpinan123'};
-  const [olds] = await pool.query("SELECT id,username,password_hash FROM accounts WHERE username IN ('admin','penilai','pimpinan')");
-  for (const a of olds) {
-    const [salt,hash] = a.password_hash.split(':');
-    if (crypto.scryptSync(oldDemo[a.username],salt,64).toString('hex') !== hash) continue;
-    await pool.execute('UPDATE observations SET recorded_by=NULL WHERE recorded_by=?',[a.id]);
-    await pool.execute('DELETE FROM accounts WHERE id=?',[a.id]);
-    console.log(`Akun bawaan lama "${a.username}" dihapus.`);
-  }
   console.log(`Katalog siap: ${places.length} lokasi (70 OSM + 2 narasumber).`);
   const [[filled]] = await pool.query('SELECT COUNT(*) AS n FROM observations');
-  if (!filled.n) await importEstimates(null);
-  console.log('Setup selesai. Jalankan npm start, lalu buat akun di halaman Daftar (akun pertama menjadi admin).');
-}
-async function account() {
-  const [username,role] = process.argv.slice(3);
-  if (!username || username.length>80 || !['admin','penilai','pimpinan'].includes(role)) throw Error('Gunakan: npm run akun -- nama admin|penilai|pimpinan');
-  const password = process.env.APP_PASSWORD;
-  if (!password || password.length < 10) throw Error('Isi APP_PASSWORD melalui input tersembunyi (lihat README). Minimal 10 karakter.');
-  await pool.execute('INSERT INTO accounts(username,password_hash,role) VALUES(?,?,?)',[username,hashPassword(password),role]);
-  console.log('Akun dibuat.');
+  if (!filled.n) await importEstimates();
+  console.log('Setup selesai. Jalankan: npm start');
 }
 // Mengisi 6 kriteria awal (jika kosong) dan 72 observasi estimasi tim dari data/data_kriteria_lokasi.csv.
-async function importEstimates(name) {
-  // Data awal estimasi tim tidak terikat akun (recorded_by kosong).
-  const username = name === null ? null : process.argv[3];
-  let owner = {id:null};
-  if (username) {
-    [[owner]] = await pool.execute("SELECT id FROM accounts WHERE username=? AND role IN ('admin','penilai')",[String(username)]);
-    if (!owner) throw Error('Akun admin/penilai tersebut tidak ditemukan.');
-  }
+async function importEstimates() {
   const definitions = JSON.parse(fs.readFileSync(path.join(__dirname,'data','kriteria_awal.json'),'utf8'));
   const rows = read('data_kriteria_lokasi.csv'), respondent = 'ESTIMASI-TIM';
   await transaction(async db => {
@@ -81,7 +59,7 @@ async function importEstimates(name) {
     if (ids.includes(undefined) || criteria.length !== definitions.length)
       throw Error('Kriteria di database berbeda dari data/kriteria_awal.json. Impor hanya untuk enam kriteria awal; sesuaikan nama kriteria atau impor manual.');
     for (const row of rows) {
-      await db.execute('INSERT INTO observations(place_id,respondent,recorded_by) VALUES(?,?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)',[row.id,respondent,owner.id]);
+      await db.execute('INSERT INTO observations(place_id,respondent) VALUES(?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id)',[row.id,respondent]);
       const [[{id}]] = await db.query('SELECT LAST_INSERT_ID() AS id');
       for (const [i,c] of ids.entries()) {
         const score = Number(row[`skor_c${i+1}`]);
@@ -91,5 +69,5 @@ async function importEstimates(name) {
   });
   console.log(`Data awal terisi: 6 kriteria dan ${rows.length} penilaian lokasi (estimasi tim).`);
 }
-const command = {account, estimasi: importEstimates}[process.argv[2]] || setup;
+const command = {estimasi: importEstimates}[process.argv[2]] || setup;
 command().catch(e => {console.error(e.message);process.exitCode=1;}).finally(()=>pool.end());

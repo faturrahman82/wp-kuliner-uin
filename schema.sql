@@ -1,9 +1,3 @@
-CREATE TABLE IF NOT EXISTS accounts (
-  id INT PRIMARY KEY AUTO_INCREMENT,
-  username VARCHAR(80) NOT NULL UNIQUE,
-  password_hash VARCHAR(200) NOT NULL,
-  role ENUM('admin','penilai','pimpinan') NOT NULL
-);
 CREATE TABLE IF NOT EXISTS places (
   id VARCHAR(20) PRIMARY KEY, name VARCHAR(240) NOT NULL,
   category VARCHAR(100) NOT NULL, address VARCHAR(500) NOT NULL,
@@ -21,10 +15,9 @@ CREATE TABLE IF NOT EXISTS scales (
 );
 CREATE TABLE IF NOT EXISTS observations (
   id INT PRIMARY KEY AUTO_INCREMENT, place_id VARCHAR(20) NOT NULL,
-  respondent VARCHAR(60) NOT NULL, recorded_by INT NULL,
+  respondent VARCHAR(60) NOT NULL,
   manual_label ENUM('Rendah','Sedang','Tinggi') NULL,
-  UNIQUE(place_id,respondent), FOREIGN KEY(place_id) REFERENCES places(id),
-  FOREIGN KEY(recorded_by) REFERENCES accounts(id)
+  UNIQUE(place_id,respondent), FOREIGN KEY(place_id) REFERENCES places(id)
 );
 CREATE TABLE IF NOT EXISTS scores (
   observation_id INT NOT NULL, criterion_id INT NOT NULL, score TINYINT NOT NULL,

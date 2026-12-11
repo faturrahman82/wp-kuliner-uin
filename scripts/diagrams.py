@@ -31,19 +31,22 @@ def write(slug, title, desc, content, height, note):
     (DEST / f"{slug}.html").write_text(doc, encoding="utf-8")
 
 
-rows = [("Admin", "Kriteria, skala, bobot; perintah latih", "Status & hasil evaluasi"), ("Penilai", "Observasi & keputusan manual", "Peringkat WP"),
-        ("Pimpinan", "Permintaan laporan", "Laporan CSV peringkat & evaluasi"), ("Pengguna", "Nilai kriteria", "Label prediksi")]
+rows = [("Kriteria, jenis, bobot, arti skor", "Daftar kriteria & bobot normal"),
+        ("Skor lokasi & keputusan narasumber", "Peringkat WP, label, laporan CSV"),
+        ("Perintah latih model", "Hasil evaluasi & laporan CSV"),
+        ("Nilai kriteria lokasi baru", "Label prediksi")]
 parts = []
-for i, (actor, incoming, outgoing) in enumerate(rows):
+for i, (incoming, outgoing) in enumerate(rows):
     y = 20 + i*108
-    parts.extend([edge(196,y+28,548,incoming),edge(548,y+68,196,outgoing),box(24,y,172,88,actor)])
+    parts.extend([edge(196,y+28,548,incoming),edge(548,y+68,196,outgoing)])
+parts.append(box(24,20,172,412,"Pengguna","(tanpa login)"))
 parts.append(box(548,20,356,412,"0 · SPK Lokasi Kuliner","Weighted Product dan klasifikasi",True))
-write("konteks","Diagram Konteks","Empat aktor bertukar data dengan satu sistem pemilihan lokasi usaha kuliner.","".join(parts),456,"Arah panah menunjukkan pengirim dan penerima data. Katalog awal berasal dari berkas lokasi OSM yang diimpor saat penyiapan sistem.")
+write("konteks","Diagram Konteks","Satu entitas eksternal, yaitu pengguna, bertukar data dengan sistem pemilihan lokasi usaha kuliner.","".join(parts),456,"Aplikasi dipakai tanpa akun, sehingga semua kegiatan dilakukan oleh satu jenis pengguna. Bobot dan keputusan manual berasal dari narasumber dan dimasukkan oleh pengguna. Katalog awal berasal dari berkas lokasi OSM yang diimpor saat penyiapan sistem.")
 
 stages = [
-    ("Admin","Kriteria & skala","1. Kelola kriteria","Definisi, jenis, bobot","D1 · Kriteria / Skala"),
-    ("Penilai","Nilai & keputusan","2. Catat observasi","Rekaman penilaian","D2 · Observasi / Skor"),
-    ("D1 + D2 + D4 Lokasi","Skor dan bobot","3. Hitung WP","S, V, label, laporan CSV","Penilai / Pimpinan"),
+    ("Pengguna","Kriteria & skala","1. Kelola kriteria","Definisi, jenis, bobot","D1 · Kriteria / Skala"),
+    ("Pengguna","Skor & keputusan","2. Nilai lokasi","Rekaman penilaian","D2 · Observasi / Skor"),
+    ("D1 + D2 + D4 Lokasi","Skor dan bobot","3. Hitung WP","S, V, label, laporan CSV","Pengguna"),
     ("3. Hitung WP","Skor & label WP (3 kelas)","4. Latih CART & BPNN","Model terpilih","D3 · Model aktif"),
     ("Pengguna + D3","Nilai dan model","5. Prediksi","Label prediksi","Pengguna")]
 def node(x, y, w, h, label, focal=False):
@@ -62,7 +65,7 @@ for i,(src,a,process,b,dest) in enumerate(stages):
     parts.extend([edge(200,y+36,382,a),edge(578,y+36,756,b),node(8,y,192,68,src),
                   node(382,y,196,68,process,focal=i==2),node(756,y,196,68,dest)])
 parts.append(text(480, 492, "Kotak = entitas eksternal · elips = proses · kotak terbuka = penyimpanan data (D1–D4)", 13))
-write("dfd","DFD Level 1","Lima proses mengubah definisi kriteria dan penilaian lapangan menjadi laporan serta prediksi.","".join(parts),512,"Admin memicu pelatihan; hasil evaluasi (confusion matrix, akurasi, precision, recall, F1) dibaca pimpinan dan dapat diekspor. D3 berada di memori proses Node.js. D4 (katalog lokasi) menjadi referensi saat observasi dicatat. Label WP: sepertiga teratas V = Tinggi, tengah = Sedang, terbawah = Rendah.")
+write("dfd","DFD Level 1","Lima proses mengubah definisi kriteria dan penilaian lapangan menjadi laporan serta prediksi.","".join(parts),512,"Pengguna memicu pelatihan; hasil evaluasi (confusion matrix, akurasi, precision, recall, F1) ditampilkan dan dapat diekspor. D3 berada di memori proses Node.js. D4 (katalog lokasi) menjadi referensi saat lokasi dinilai. Label WP: sepertiga teratas V = Tinggi, tengah = Sedang, terbawah = Rendah.")
 
 def entity(x, y, name, attrs, w=265):
     h = 40 + 19*len(attrs)
@@ -88,10 +91,9 @@ def link(points, label, one, many):
 
 
 E = {
-    "accounts": (10, 50, ["PK id", "username (unik)", "password_hash", "role: admin | penilai | pimpinan"]),
-    "observations": (347, 50, ["PK id", "FK place_id → places", "respondent", "FK recorded_by → accounts",
+    "observations": (10, 50, ["PK id", "FK place_id → places", "respondent (sumber penilaian)",
                                "manual_label: Rendah | Sedang | Tinggi", "unik (place_id, respondent)"]),
-    "places": (685, 50, ["PK id", "name", "category", "address", "latitude, longitude",
+    "places": (347, 50, ["PK id", "name", "category", "address", "latitude, longitude",
                          "distance_m", "source_url (unik)"]),
     "criteria": (10, 330, ["PK id", "name (unik)", "kind: benefit | cost", "weight > 0"]),
     "scales": (347, 330, ["PK, FK criterion_id → criteria", "PK score (1–5)", "description"]),
@@ -99,17 +101,21 @@ E = {
                           "FK (criterion_id, score) → scales"]),
 }
 parts = [entity(x, y, n, a) for n, (x, y, a) in E.items()]
-parts += [link([(275, 100), (347, 100)], "mencatat", "1", "0..*"),
-          link([(612, 100), (685, 100)], "objek", "0..*", "1"),
+parts += [link([(275, 100), (347, 100)], "objek", "0..*", "1"),
           link([(275, 400), (347, 400)], "definisi", "1", "1..5"),
           link([(612, 400), (685, 400)], "dipilih pada", "1", "0..*"),
-          link([(480, 204), (480, 270), (817, 270), (817, 330)], "memiliki", "1", "1..*")]
-write("erd", "ERD", "Enam entitas dinormalisasi sampai 3NF: akun, lokasi, kriteria, skala penilaian, observasi dan skor.", "".join(parts), 520,
+          link([(142, 185), (142, 270), (817, 270), (817, 330)], "memiliki", "1", "1..*")]
+write("erd", "ERD", "Lima entitas dinormalisasi sampai 3NF: lokasi, kriteria, skala penilaian, observasi (penilaian lokasi) dan skor.", "".join(parts), 520,
       "Tabel skala penilaian (scales) dipisah dari tabel penilaian (scores): scores hanya menyimpan skor yang dipilih dan merujuk definisi skala lewat kunci asing gabungan. "
       "Semua atribut non-kunci bergantung penuh pada kunci primernya (2NF) dan tidak bergantung pada atribut non-kunci lain (3NF). S, V, label dan peringkat diturunkan saat perhitungan, tidak disimpan.")
 
-parts=['<rect x="356" y="16" width="576" height="540" fill="none" stroke="#4f5d75"/>',text(644,40,"SPK pemilihan lokasi usaha kuliner")]
-for i,(actor,activity) in enumerate([("Admin / Penilai / Pimpinan","Login berbasis peran"),("Admin","Kelola kriteria, skala dan bobot (CRUD)"),("Admin","Latih dan bandingkan CART & BPNN"),("Admin / Penilai","Catat observasi & keputusan manual"),("Admin / Penilai / Pimpinan","Lihat peringkat WP dan evaluasi"),("Admin / Penilai / Pimpinan","Ekspor laporan CSV"),("Pengguna umum","Mode pengguna: prediksi label")]):
+acts=["Kelola kriteria, skala dan bobot (CRUD)","Nilai lokasi & keputusan narasumber","Lihat peringkat WP dan rincian perhitungan","Latih dan bandingkan CART & BPNN","Lihat evaluasi & ekspor laporan CSV","Mode pengguna: prediksi label lokasi baru"]
+H=56+len(acts)*72
+parts=[f'<rect x="356" y="16" width="576" height="{H-20}" fill="none" stroke="#4f5d75"/>',text(644,40,"SPK pemilihan lokasi usaha kuliner")]
+cy=(16+H-4)/2
+parts.append(f'<circle cx="150" cy="{cy-58}" r="16" fill="#fffdfa" stroke="#4f5d75"/><path d="M150 {cy-42} V{cy+8} M118 {cy-22} H182 M150 {cy+8} L124 {cy+48} M150 {cy+8} L176 {cy+48}" stroke="#4f5d75" fill="none"/>'+text(150,cy+74,"Pengguna"))
+for i,activity in enumerate(acts):
     y=56+i*72
-    parts.extend([text(40,y+32,actor,16,"start"),edge(272,y+28,404,directed=False),box(404,y,480,56,activity,oval=True)])
-write("use-case","Use Case","Aktor di sebelah kiri terhubung dengan kegiatan yang boleh dilakukan pada aplikasi.","".join(parts),576,"Kegiatan pengelolaan, pencatatan dan laporan memerlukan login. Katalog lokasi dan mode pengguna dapat digunakan tanpa akun; prediksi membutuhkan model aktif yang dilatih admin.")
+    parts.append(f'<path d="M190 {cy-22} L404 {y+28}" stroke="#4f5d75" fill="none"/>')
+    parts.append(box(404,y,480,56,activity,oval=True))
+write("use-case","Use Case","Satu aktor, pengguna, dapat menjalankan seluruh kegiatan aplikasi tanpa login.","".join(parts),H+20,"Aplikasi tidak memakai akun, jadi tidak ada pembagian peran. Urutan kegiatan mengikuti alur langkah 1–5 di aplikasi. Prediksi membutuhkan model yang sudah dilatih pada data saat ini.")

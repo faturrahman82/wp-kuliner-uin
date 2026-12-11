@@ -30,17 +30,10 @@ if (saved) {
     }
     document.querySelector('#manual').value = entry?.manual ?? '';
     note.textContent = entry
-      ? `Lokasi ini sudah dinilai${entry.by ? ' oleh ' + entry.by : ''}. Skor lama sudah diisikan; ubah lalu simpan untuk memperbarui.`
+      ? 'Lokasi ini sudah dinilai. Skor lama sudah diisikan; ubah lalu simpan untuk memperbarui.'
       : (place.value ? 'Lokasi ini belum pernah dinilai. Pilih skor untuk setiap kriteria.' : defaultNote);
   });
 }
 
-// Halaman masuk/daftar: tombol Lihat untuk menampilkan kata sandi.
-for (const button of document.querySelectorAll('.toggle-pw')) {
-  button.addEventListener('click', () => {
-    const input = button.previousElementSibling, show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    button.textContent = show ? 'Sembunyikan' : 'Lihat';
-    button.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi');
-  });
-}
+// Halaman Hasil WP: tombol cetak (dari dialog cetak bisa pilih "Simpan sebagai PDF").
+for (const button of document.querySelectorAll('[data-print]')) button.addEventListener('click', () => window.print());
